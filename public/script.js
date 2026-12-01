@@ -295,7 +295,7 @@ const downloadTikTokVideo = async (url) => {
         showLoading();
         submitBtn.disabled = true;
 
-        const response = await fetch(`/api/download?url=${encodeURIComponent(url)}`);
+        const response = await fetch(`/api/tiktok?url=${encodeURIComponent(url)}`);
         const text = await response.text();
         let result;
         try {

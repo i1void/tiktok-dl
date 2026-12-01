@@ -2,10 +2,10 @@
   "name": "tiktok-downloader",
   "version": "1.0.0",
   "description": "Simple TikTok video downloader",
-  "main": "api/download.js",
+  "main": "api/tiktok.js",
   "scripts": {
-    "start": "node api/download.js",
-    "dev": "nodemon api/download.js"
+    "start": "node api/tiktok.js",
+    "dev": "nodemon api/tiktok.js"
   },
   "dependencies": {
     "express": "^4.18.2",
