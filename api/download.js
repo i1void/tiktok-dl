@@ -82,7 +82,7 @@ function isValidTikTokUrl(input) {
 }
 
 // Main download endpoint
-app.get('/api/download', async (req, res) => {
+app.get('/api/tiktok', async (req, res) => {
     try {
         const { url } = req.query;
 
