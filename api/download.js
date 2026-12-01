@@ -115,7 +115,7 @@ app.get('/api/tiktok', async (req, res) => {
         };
         if (API_KEY) headers['x-api-key'] = API_KEY;
 
-        const response = await axios.get(`${API_BASE_URL}/downloader/tiktok?url=${encodeURIComponent(url)}`, {
+        const response = await axios.get(`${API_BASE_URL}/api/tiktok?url=${encodeURIComponent(url)}`, {
             headers,
             timeout: 15000
         });
@@ -213,7 +213,7 @@ if (require.main === module) {
     app.listen(PORT, () => {
         console.log(`TikTok Downloader API running on port ${PORT}`);
         console.log(`Health check: http://localhost:${PORT}/health`);
-        console.log(`Download endpoint: http://localhost:${PORT}/api/download?url=<tiktok_url>`);
+        console.log(`Download endpoint: http://localhost:${PORT}/api/tiktok?url=<tiktok_url>`);
     });
 }
 
