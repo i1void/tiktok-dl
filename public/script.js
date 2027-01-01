@@ -104,9 +104,12 @@ const directDownload = async (url, filename, onProgress) => {
         if (onProgress) onProgress(100, loaded);
     } catch (error) {
         console.error('Download error:', error);
-        alert('Download failed. Try again, or long-press the file and choose Save.');
+        // Some CDNs block fetch() from other sites, so hand the link to the browser
         if (onProgress) onProgress(null, 0, true);
+        else window.open(url, '_blank', 'noopener');
+        return false;
     }
+    return true;
 };
 
 const createDownloadButton = (url, filename, text, extraClass = '') => {
@@ -134,7 +137,7 @@ const createDownloadButton = (url, filename, text, extraClass = '') => {
 
             await directDownload(url, filename, (percent, loaded, failed) => {
                 if (failed) {
-                    label.textContent = 'Download failed';
+                    label.innerHTML = `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Tap here to open the file and save it</a>`;
                     bar.classList.remove('indeterminate');
                     btn.disabled = false;
                     return;
@@ -184,8 +187,8 @@ const buildPhotoResult = (data) => {
         <div class="photo-gallery">
             ${images.map((img, i) => `
                 <div class="photo-item">
-                    <img src="${img}" alt="Slide ${i + 1}" loading="lazy">
-                    <button class="btn-photo-dl" data-url="${img}" data-name="TikDL_Slide_${randomId}_${i + 1}.jpg" aria-label="Download slide ${i + 1}">Save</button>
+                    <img src="${escapeHtml(img)}" referrerpolicy="no-referrer" alt="Slide ${i + 1}" loading="lazy">
+                    <button class="btn-photo-dl" data-url="${escapeHtml(img)}" data-name="TikDL_Slide_${randomId}_${i + 1}.jpg" aria-label="Download slide ${i + 1}">Save</button>
                 </div>
             `).join('')}
         </div>
@@ -193,11 +196,11 @@ const buildPhotoResult = (data) => {
 
     const buttons = [];
 
-    buttons.push(createDownloadAllPhotosButton(images, randomId));
+    if (images.length) buttons.push(createDownloadAllPhotosButton(images, randomId));
 
     if (data.audioUrl) {
         buttons.push(createDownloadButton(
-            data.audioUrl, `TikDL_Audio_${randomId}.mp3`,
+            data.audioUrl, `TikDL_Audio_${randomId}.${data.audioUrl.includes('audio_mp4') ? 'm4a' : 'mp3'}`,
             "Download audio"
         ));
     }
@@ -205,7 +208,7 @@ const buildPhotoResult = (data) => {
     const downloadSection = `
         <div class="download-section">
             <div class="download-options">${buttons.join('')}</div>
-            <p class="download-hint">Use Save on a slide to download it individually.</p>
+            <p class="download-hint">${escapeHtml(data.notice || 'Use Save on a slide to download it individually.')}</p>
         </div>
     `;
 
@@ -223,7 +226,7 @@ const createDownloadAllPhotosButton = (images, randomId) => {
             const originalText = btn.textContent;
             for (let i = 0; i < images.length; i++) {
                 btn.textContent = `Downloading ${i + 1}/${images.length}…`;
-                await directDownload(images[i], `TikDL_Slide_${randomId}_${i + 1}.jpg`);
+                if (!await directDownload(images[i], `TikDL_Slide_${randomId}_${i + 1}.jpg`)) break;
                 await new Promise(r => setTimeout(r, 400)); // avoid browser blocking multi-downloads
             }
             btn.textContent = originalText;
@@ -242,7 +245,7 @@ document.getElementById('content').addEventListener('click', (e) => {
 });
 
 const buildVideoResult = (data) => {
-    if (data.type === 'image' && Array.isArray(data.images) && data.images.length > 0) {
+    if (data.type === 'image') {
         return buildPhotoResult(data);
     }
 
@@ -251,8 +254,8 @@ const buildVideoResult = (data) => {
 
     const videoPlayer = data.videoUrl ? `
         <div class="video-container">
-            <video controls crossorigin="anonymous" preload="metadata">
-                <source src="${data.videoUrl}" type="video/mp4">
+            <video controls playsinline preload="metadata" referrerpolicy="no-referrer">
+                <source src="${escapeHtml(data.previewUrl || data.videoUrl)}" type="video/mp4">
             </video>
         </div>
     ` : '';
@@ -275,7 +278,7 @@ const buildVideoResult = (data) => {
 
     if (data.audioUrl) {
         buttons.push(createDownloadButton(
-            data.audioUrl, `TikDL_Audio_${randomId}.mp3`,
+            data.audioUrl, `TikDL_Audio_${randomId}.${data.audioUrl.includes('audio_mp4') ? 'm4a' : 'mp3'}`,
             "Download audio"
         ));
     }

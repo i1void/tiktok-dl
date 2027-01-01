@@ -26,7 +26,7 @@ cd tiktok-dl
 # Install dependencies
 npm install
 
-# Edit .env if needed (API_KEY is optional)
+# Edit .env if needed 
 
 # Run development server
 npm run dev
@@ -41,13 +41,12 @@ Visit `http://localhost:3000` to view the application.
 
 | Variable       | Required | Default                          | Description                            |
 | -------------- | -------- | -------------------------------- | -------------------------------------- |
-| `API_KEY`      | No       | -                                | Optional API key for the 1void API     |
-| `API_BASE_URL` | No       | `https://1void-api.is-a.dev`    | Base URL of the downloader API         |
+| `API_BASE_URL` | No       | `https://ivoid.web.id`    | Base URL of the downloader API         |
 | `ALLOWED_ORIGINS` | No    | empty (same-origin only)         | Comma-separated origins allowed by CORS |
 | `CACHE_TTL_SECONDS` | No  | `300`                            | How long results are cached per URL    |
 | `PORT`         | No       | `3000`                           | Port for local server                  |
 
-`API_KEY` is optional. If set, it is sent to the API in the `x-api-key` header; if empty, the request is sent without it. Never commit your `.env` file (it is already in `.gitignore`).
+The backend uses `/api/tiktok` first and falls back to `/api/tiktokv2`. Never commit your `.env` file (it is already in `.gitignore`).
 
 ## API Usage
 
@@ -81,7 +80,7 @@ All videos belong to their respective creators. Download only content you own or
 ## Deploy to Vercel
 
 1. Push the repository and import it in Vercel.
-2. Go to **Settings > Environment Variables** and add `API_KEY` (optional) and `API_BASE_URL` if needed.
+2. Go to **Settings > Environment Variables** and add `API_BASE_URL` if needed.
 3. Redeploy.
 
 Vercel does not read your local `.env`, so the variables must be set in the dashboard.

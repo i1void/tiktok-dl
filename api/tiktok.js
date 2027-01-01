@@ -7,8 +7,8 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // API config (set in .env locally, or in Vercel > Settings > Environment Variables)
-const API_BASE_URL = process.env.API_BASE_URL || 'https://api.nodt.is-a.dev';
-const API_KEY = process.env.API_KEY || '';
+const API_BASE_URL = (process.env.API_BASE_URL || 'https://ivoid.web.id').replace(/\/+$/, '');
+const API_TIMEOUT_MS = 12000;
 
 // CORS: empty = same-origin only (no CORS headers). Comma-separated list to allow other origins.
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
@@ -81,6 +81,75 @@ function isValidTikTokUrl(input) {
     return paths.some(re => re.test(u.pathname));
 }
 
+// Upstream APIs: /api/tiktok is primary, /api/tiktokv2 is the fallback
+const isHttps = v => typeof v === 'string' && v.startsWith('https://');
+
+async function callApi(path, url) {
+    const { data } = await axios.get(`${API_BASE_URL}${path}?url=${encodeURIComponent(url)}`, {
+        headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json' },
+        timeout: API_TIMEOUT_MS
+    });
+    if (!data || !data.status || !data.result) throw new Error(`${path}: no result`);
+    return data.result;
+}
+
+function parsePrimary(r) {
+    const images = (r.media?.images || []).filter(isHttps);
+    const isPhoto = r.type === 'image' || images.length > 0;
+    const videoSD = [r.media?.video, r.media?.video_hd].find(isHttps) || null;
+    const videoHD = [r.media?.video_hd, r.media?.video].find(isHttps) || null;
+    if (isPhoto ? !images.length : !videoHD) throw new Error('/api/tiktok: no media');
+
+    return {
+        type: isPhoto ? 'image' : 'video',
+        title: r.title?.trim() || 'TikTok Video',
+        author: null, // the API only gives the music author, not the poster
+        videoUrl: isPhoto ? null : videoHD,
+        videoUrlSD: isPhoto ? null : videoSD,
+        previewUrl: isPhoto ? null : videoSD,
+        audioUrl: isHttps(r.music?.url) ? r.music.url : null,
+        thumbnail: null,
+        images: isPhoto ? images : null
+    };
+}
+
+function parseFallback(r) {
+    const list = (r.downloads || []).filter(d => isHttps(d.url));
+    const videos = list.filter(d => d.type === 'video')
+        .sort((a, b) => (parseInt(b.quality, 10) || 0) - (parseInt(a.quality, 10) || 0));
+    const audio = list.find(d => d.type === 'audio');
+    // v2 says type "video" even for photo posts and returns no slides
+    const isPhoto = !videos.length && String(r.thumbnail).includes('photomode');
+    if (!videos.length && !(isPhoto && audio)) throw new Error('/api/tiktokv2: no media');
+
+    // A direct TikTok CDN link plays in <video>; snapcdn links are download links
+    const direct = videos.find(d => !d.url.includes('snapcdn'));
+    const hd = videos[0]?.url || null;
+    const sd = direct?.url || videos[videos.length - 1]?.url || null;
+
+    return {
+        type: isPhoto ? 'image' : 'video',
+        title: r.title?.trim() || 'TikTok Video',
+        author: null,
+        videoUrl: hd,
+        videoUrlSD: sd,
+        previewUrl: sd,
+        audioUrl: audio?.url || null,
+        thumbnail: r.thumbnail || null,
+        images: isPhoto ? [] : null,
+        notice: isPhoto ? 'Slides are unavailable right now, only the audio. Please try again later.' : undefined
+    };
+}
+
+async function fetchTikTok(url) {
+    try {
+        return parsePrimary(await callApi('/api/tiktok', url));
+    } catch (error) {
+        console.warn('Primary API failed, using fallback:', error.message);
+        return parseFallback(await callApi('/api/tiktokv2', url));
+    }
+}
+
 // Main download endpoint
 app.get('/api/tiktok', async (req, res) => {
     try {
@@ -108,61 +177,9 @@ app.get('/api/tiktok', async (req, res) => {
 
         console.log('Processing URL:', url);
 
-        // Call API
-        const headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-            'Accept': 'application/json'
-        };
-        if (API_KEY) headers['x-api-key'] = API_KEY;
+        const payload = { success: true, data: await fetchTikTok(cacheKey) };
 
-        const response = await axios.get(`${API_BASE_URL}/api/tiktok?url=${encodeURIComponent(url)}`, {
-            headers,
-            timeout: 15000
-        });
-
-        if (!response.data || !response.data.status) {
-            return res.status(404).json({
-                success: false,
-                message: 'Video not found or unable to process'
-            });
-        }
-
-        const data = response.data.result;
-
-        // Detect slideshow/photo posts (TikTok "images" carousel instead of a video)
-        // NOTE: field names below cover the most common shapes returned by
-        // TikTok downloader APIs. If your slide links come back empty, log
-        // `data` here for a real slideshow URL and adjust the keys below.
-        const rawImages =
-            data.images ||
-            data.media?.images ||
-            data.slides ||
-            (Array.isArray(data.media) ? data.media : null);
-
-        const isSlideshow = data.type === 'image' || data.type === 'slide' || (Array.isArray(rawImages) && rawImages.length > 0);
-
-        const images = isSlideshow
-            ? (rawImages || []).map(img => (typeof img === 'string' ? img : img.url || img.image || img.src)).filter(Boolean)
-            : null;
-
-        // Map response to match expected format
-        const payload = {
-            success: true,
-            data: {
-                type: isSlideshow ? 'image' : 'video',
-                title: data.title || 'TikTok Video',
-                author: data.music?.author || null,
-                duration: null,
-                likes: null,
-                videoUrl: isSlideshow ? null : (data.media?.video_hd || data.media?.video),
-                videoUrlSD: isSlideshow ? null : data.media?.video,
-                audioUrl: data.music?.url || null,
-                thumbnail: data.thumbnail || data.cover || null,
-                images
-            }
-        };
-
-        cacheSet(cacheKey, payload);
+        if (!payload.data.notice) cacheSet(cacheKey, payload); // don't cache partial results
         return res.json(payload);
 
     } catch (error) {
